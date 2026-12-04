@@ -8,6 +8,8 @@ SPDX-License-Identifier: MIT
 
 ## Unreleased
 
+- Require ash 3.39.1 and update ash_sql, db_connection and yaml_elixir, which clears EEF-CVE-2026-126333, EEF-CVE-2026-135701, EEF-CVE-2026-137159, EEF-CVE-2026-140867, EEF-CVE-2026-128360, EEF-CVE-2026-133555 and EEF-CVE-2026-140436.
+
 ### Bug Fixes
 
 - `AshEvents.Chain.Retention.archive/2`: a chain whose verification raises is recorded

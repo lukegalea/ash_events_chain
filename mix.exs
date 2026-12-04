@@ -108,7 +108,7 @@ defmodule AshEvents.Chain.MixProject do
 
   defp deps do
     [
-      {:ash, "~> 3.34"},
+      {:ash, "~> 3.39"},
       {:ash_postgres, "~> 2.14"},
       {:ash_events, "~> 0.8"},
       {:spark, "~> 2.7"},
