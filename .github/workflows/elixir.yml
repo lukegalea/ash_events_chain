@@ -93,3 +93,20 @@ jobs:
             echo "A suite did not succeed."
             exit 1
           }
+
+  # One issue while this workflow is red on the default branch, a tag or the
+  # schedule; the next green run closes it. It reports the gate and is not
+  # part of it.
+  main-red:
+    name: main red issue
+    needs: gate
+    # A run with no gate (gate skipped) has nothing to report.
+    if: ${{ !cancelled() && needs.gate.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - uses: lukegalea/ci-kit/main-red-issue@v1
+        with:
+          failed: ${{ needs.gate.result != 'success' }}
