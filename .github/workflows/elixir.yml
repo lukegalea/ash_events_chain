@@ -2,17 +2,54 @@
 #
 # SPDX-License-Identifier: MIT
 
+# The full CI: on push to main, on tags (releases) and weekly. Pull requests run
+# lean.yml instead, which this workflow also calls.
+#
+# A push to main whose git tree a green run of this workflow already tested is
+# skipped (lukegalea/ci-kit tree-dedupe). Lean pull-request runs never vouch:
+# they are runs of another workflow.
 name: CI
 on:
   push:
     tags:
       - "v*"
     branches: [main]
-  pull_request:
-    branches: [main]
+  schedule:
+    - cron: "53 6 * * 1"
+  workflow_dispatch:
   workflow_call:
+permissions:
+  contents: read
 jobs:
+  route:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # tree-dedupe reads earlier runs
+    outputs:
+      skip: ${{ steps.dedupe.outputs.skip }}
+      vouching-run: ${{ steps.dedupe.outputs.vouching-run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: dedupe
+        uses: lukegalea/ci-kit/tree-dedupe@v1
+        with:
+          jobs-required: |
+            ash-ci / mix test
+            ash-ci / MIX_ENV=test mix.compile
+            ash-ci / mix format --check-formatted
+            ash-ci / mix credo --strict
+            ash-ci / mix dialyzer
+            lean
+
+  lean:
+    needs: route
+    if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}
+    uses: ./.github/workflows/lean.yml
+
   ash-ci:
+    needs: route
+    if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}
     uses: ash-project/ash/.github/workflows/ash-ci.yml@main
     # The union of what the reusable workflow's jobs ask for. A called workflow can
     # only narrow what the caller grants.
@@ -37,3 +74,22 @@ jobs:
       reuse: true
     secrets:
       HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+
+  gate:
+    if: always()
+    needs: [route, lean, ash-ci]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -c 'map_values(.result)' <<<"$NEEDS"
+          if jq -e '.route.result == "success" and .route.outputs.skip == "true"
+                    and (del(.route) | all(.[]; .result == "success" or .result == "skipped"))' <<<"$NEEDS" >/dev/null; then
+            echo "Deduped: $(jq -r '.route.outputs["vouching-run"]' <<<"$NEEDS") already tested this tree."
+            exit 0
+          fi
+          jq -e 'del(.route) | all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null || {
+            echo "A suite did not succeed."
+            exit 1
+          }
