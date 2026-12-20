@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#
+# SPDX-FileCopyrightText: 2026 Luke Galea
+#
+# SPDX-License-Identifier: MIT
+#
+# The static checks, in one list. The pull-request workflow (lean.yml) runs this
+# script in place of its own format, compile and credo steps; run it before a
+# push so CI has nothing to find. Tests and dialyzer are not in it.
+set -euo pipefail
+export MIX_ENV="${MIX_ENV:-test}"
+
+# Compile first: the Spark formatter plugin loads the compiled extensions.
+mix compile --warnings-as-errors
+mix format --check-formatted
+mix credo --strict
+mix spark.formatter --check
+mix spark.cheat_sheets --check
+mix deps.unlock --check-unused
+mix ash_postgres.generate_migrations --check

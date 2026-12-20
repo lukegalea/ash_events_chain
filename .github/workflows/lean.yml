@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Luke Galea
+#
+# SPDX-License-Identifier: MIT
+
+# The pull-request checks: the static list (scripts/pre-ci) and the tests on one
+# toolchain with Postgres 16. elixir.yml calls this file on push to main, on tags
+# and weekly, beside the full ash-ci matrix.
+name: Lean CI
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request supersedes the run in progress.
+concurrency:
+  group: lean-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # test_helper.exs provisions its own database on localhost:5432 as postgres.
+  lib:
+    uses: lukegalea/ci-kit/.github/workflows/elixir-lib.yml@v1
+    with:
+      postgres: true
+      postgres-image: postgres:16
+      pre-ci-script: scripts/pre-ci
+
+  # The only required check. lib skipped, failed or cancelled turns it red.
+  gate:
+    if: always()
+    needs: [lib]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -c 'map_values(.result)' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null || {
+            echo "A suite did not succeed."
+            exit 1
+          }
