@@ -24,6 +24,8 @@ jobs:
   lib:
     uses: lukegalea/ci-kit/.github/workflows/elixir-lib.yml@v1
     with:
+      # elixir.yml's main-red job reports the whole workflow on main.
+      main-red-issue: false
       postgres: true
       postgres-image: postgres:16
       pre-ci-script: scripts/pre-ci
