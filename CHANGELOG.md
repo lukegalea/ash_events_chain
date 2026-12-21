@@ -21,6 +21,10 @@ SPDX-License-Identifier: MIT
 
 ### Features
 
+- `scope_locks_to_test_case?` (test config only): `AshEvents.Chain.LockKeyGenerator` scopes
+  its key to the calling test's root process, so async tests in a database sandbox stop
+  waiting on each other's chain locks; `LockKeyGenerator.scope/1,2`. Off by default, and
+  read at run time, so a tier that commits for real turns it off.
 - Retention drains a backlog within a bound: `:max_batches` (default 1, as before) and
   `:deadline_ms`. The last step of each chain carries what is still eligible as `backlog`
   in its run's metadata (`Retention.backlog/1`), a verified run that leaves a backlog
