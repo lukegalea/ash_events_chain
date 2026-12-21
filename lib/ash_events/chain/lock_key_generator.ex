@@ -41,11 +41,30 @@ defmodule AshEvents.Chain.LockKeyGenerator do
       `advisory_lock_key_default`;
     * any other string is `[namespace, :erlang.phash2(value)]`.
 
-  `key_for/2` is public, so a host with its own generator (one that scopes keys in
-  tests, say) can build on it.
+  `key_for/2` is public, so a host with its own generator can build on it.
+
+  ## Tests in a database sandbox
+
+  In an Ecto SQL sandbox every test writes in one transaction that is rolled back at its
+  end, so a `pg_advisory_xact_lock` it takes is held for the whole test. Every other test
+  that writes to the same chain waits for it: above all the chain with no partition value,
+  which any write outside a tenant joins. Async tests then run one at a time, or time out.
+
+  With `config :ash_events_chain, scope_locks_to_test_case?: true` (test config only), the
+  key is scoped to the test's root process (`scope/1`). Inside one test nothing changes:
+  its statements share one sandbox connection, advisory locks are re-entrant per session,
+  and the processes it starts through `Task` or `$callers` resolve to the same root, so
+  they still share a key. Only the waiting between tests goes away; a sandboxed test never
+  commits, so no other test could see its rows anyway.
+
+  The setting is read at run time, so a tier that commits for real (tests of the lock
+  itself, of commit order or of crash recovery) turns it off and gets the real key. Never
+  set it outside tests: two transactions on one chain would no longer wait for each other.
   """
 
   use AshEvents.AdvisoryLockKeyGenerator
+
+  import Bitwise
 
   @namespace 1_394_836_219
 
@@ -53,10 +72,42 @@ defmodule AshEvents.Chain.LockKeyGenerator do
   def generate_key!(changeset, default_integer) do
     log = AshEvents.Events.Info.events_event_log!(changeset.resource)
 
-    log
-    |> AshEvents.Chain.Info.spec!()
-    |> partition_value(changeset)
-    |> key_for(default_integer)
+    key =
+      log
+      |> AshEvents.Chain.Info.spec!()
+      |> partition_value(changeset)
+      |> key_for(default_integer)
+
+    if Application.get_env(:ash_events_chain, :scope_locks_to_test_case?, false),
+      do: scope(key),
+      else: key
+  end
+
+  @doc """
+  Scopes `key` (one integer or two) to the calling test's root process: the last process
+  of its `$callers` chain, or the caller itself. See "Tests in a database sandbox".
+  """
+  @spec scope(integer() | [integer()]) :: [integer()]
+  def scope(key) do
+    root = List.last(Process.get(:"$callers") || []) || self()
+    <<owner::signed-32>> = <<:erlang.phash2(root, 4_294_967_296)::32>>
+    scope(key, owner)
+  end
+
+  @doc """
+  Scopes `key` to `owner`, a signed 32-bit integer: `[owner, folded]`, where `folded` is
+  `key` folded to a signed 32-bit integer (an integer xor its two 32-bit halves, `[a, b]` as
+  `a xor b`). The same owner and key always give the same result; different owners give
+  different ones.
+  """
+  @spec scope(integer() | [integer()], integer()) :: [integer()]
+  def scope(key, owner), do: [owner, fold(key)]
+
+  defp fold([a, b]), do: bxor(a, b)
+
+  defp fold(key) when is_integer(key) do
+    <<hi::signed-32, lo::signed-32>> = <<key::signed-64>>
+    bxor(hi, lo)
   end
 
   @doc """
