@@ -10,7 +10,7 @@ defmodule AshEvents.Chain.MixProject do
   @source_url "https://github.com/lukegalea/ash_events_chain"
 
   @description """
-  Show that an AshEvents log in Postgres has not been edited: a hash chain on every event, a verifier, and retention
+  Detect edits to an AshEvents log in Postgres: a hash chain on every event, a verifier, and retention
   that moves old events to an archive without breaking the chain.
   """
 

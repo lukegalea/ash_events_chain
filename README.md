@@ -8,7 +8,7 @@ SPDX-License-Identifier: MIT
 
 <!-- package-card:overview:start -->
 
-Show that an AshEvents log in Postgres has not been edited: a hash chain on every event, a verifier, and retention that moves old events to an archive without breaking the chain.
+Detect edits to an AshEvents log in Postgres: a hash chain on every event, a verifier, and retention that moves old events to an archive without breaking the chain.
 
 - **Status:** early. 0.1.0, git only. ash_enterprise chains its audit log with it.
 - **On the [spectrum](https://github.com/lukegalea/ash_enterprise/blob/main/docs/manifesto/08-models-observe-declarations-decide.md#the-spectrum):** underneath it: every rung uses this. It keeps the record that other layers write to honest. It decides nothing.
@@ -51,6 +51,10 @@ defmodule MyApp.Audit.EventLog do
   end
 end
 ```
+
+`archive_table` and `archive_run` name the archive and the run ledger, two more resources that
+[Archive and retention](documentation/topics/archive-and-retention.md) defines. The verifier reads both, so leave the
+two options out until you add them.
 
 Run `mix ash.codegen` to generate the migration. Then ask whether the log is still what was written:
 
