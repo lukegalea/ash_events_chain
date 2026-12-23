@@ -50,6 +50,12 @@
       "evidence": "lib/ash_events/chain/lock_key_generator.ex"
     }
   ],
+  "journeys": [
+    {
+      "title": "Approve a waiting task",
+      "page": "https://github.com/lukegalea/ash_enterprise/blob/main/docs/journeys/en/approve_a_waiting_task.md"
+    }
+  ],
   "example": "test/ash_events/chain/chain_test.exs",
   "limits": [
     "The chain is kept inside your database. Someone who can disable triggers and recompute hashes, or cut rows off the end of a chain, can do so without a finding.",

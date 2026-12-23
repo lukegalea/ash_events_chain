@@ -115,6 +115,8 @@ application.
 
 <!-- package-card:journeys:start -->
 
+- [Approve a waiting task](https://github.com/lukegalea/ash_enterprise/blob/main/docs/journeys/en/approve_a_waiting_task.md)
+
 A worked example that CI runs: [`test/ash_events/chain/chain_test.exs`](test/ash_events/chain/chain_test.exs).
 
 <!-- package-card:journeys:end -->
