@@ -6,43 +6,17 @@ SPDX-License-Identifier: MIT
 
 # AshEvents.Chain
 
-A hash chain for an [AshEvents](https://hexdocs.pm/ash_events) event log in
-Postgres, a verifier for it, and retention that moves old events to an archive
-without breaking the chain.
+<!-- package-card:overview:start -->
 
-- **The chain.** A `BEFORE INSERT` trigger links every event to the one before it
-  in its chain (one chain per tenant, or per whatever column you choose) by storing
-  the previous row's hash and the SHA-256 of its own columns. A second trigger
-  refuses `UPDATE` and `DELETE` on the table.
-- **The verifier.** `AshEvents.Chain.verify/2` recomputes every hash in SQL and
-  reports rows that were altered, removed or inserted with the trigger disabled.
-- **Retention.** `AshEvents.Chain.Retention` moves events past a hot window to an
-  archive table: verify the chain, copy, compare the copy with the hot rows, then
-  delete. Each step is recorded in a run ledger. The verifier reads the hot table
-  and the archive as one chain, and continues across a purge from the hash the
-  purge recorded.
-- **Linear under concurrency.** AshEvents takes an advisory lock before each
-  insert. `AshEvents.Chain.LockKeyGenerator` keys that lock on the chain, so writes
-  to one chain are serialized and writes to different chains are not.
+Show that an AshEvents log in Postgres has not been edited: a hash chain on every event, a verifier, and retention that moves old events to an archive without breaking the chain.
 
-The package emits no policies. Its resource macros go onto your own resources,
-after your own `use` line, so your base resource, domain, tenancy and policies
-apply.
+- **Status:** early. 0.1.0, git only. ash_enterprise chains its audit log with it.
+- **On the [spectrum](https://github.com/lukegalea/ash_enterprise/blob/main/docs/manifesto/08-models-observe-declarations-decide.md#the-spectrum):** underneath it: every rung uses this. It keeps the record that other layers write to honest. It decides nothing.
+- **Where it fits:** [the domain map](https://github.com/lukegalea/ash_enterprise/blob/main/docs/DOMAIN-MAP.md).
 
-## Installation
+<!-- package-card:overview:end -->
 
-```elixir
-def deps do
-  [
-    {:ash_events_chain, "~> 0.1"}
-  ]
-end
-```
-
-It needs `ash_postgres` and Postgres 14 or later (`CREATE OR REPLACE TRIGGER`).
-`AshEvents.Chain.RetentionWorker` needs `oban` in your application.
-
-## The chained log
+## The idea in thirty seconds
 
 Add `AshEvents.Chain.Extension` to your event log and `use` the `:chained_log`
 macro. Keep your own `postgres` block.
@@ -78,54 +52,7 @@ defmodule MyApp.Audit.EventLog do
 end
 ```
 
-The extension adds `sequence`, the partition column, `previous_hash` and `hash`
-(unless you declare them), an index on `[partition, sequence]`, and four custom
-statements: the chain function and trigger, and the immutability function and
-trigger. Run `mix ash.codegen` to generate the migration.
-
-With `partition_metadata_key:`, the trigger takes the partition from the event's
-metadata, so set it there on every audited write, for example in a global change
-that puts the tenant into `ash_events_metadata` context.
-
-## Archive and run ledger
-
-```elixir
-defmodule MyApp.Audit.ArchivedEvent do
-  use Ash.Resource,
-    domain: MyApp.Audit,
-    data_layer: AshPostgres.DataLayer,
-    authorizers: [Ash.Policy.Authorizer]
-
-  use AshEvents.Chain.Resources,
-      {:archive, log: MyApp.Audit.EventLog, table: "audit_event_archive", repo: MyApp.Repo}
-
-  policies do
-    # your read grant
-  end
-end
-
-defmodule MyApp.Audit.ArchiveRun do
-  use MyApp.Platform.Resource, domain: MyApp.Audit
-
-  use AshEvents.Chain.Resources,
-      {:archive_run,
-       log: MyApp.Audit.EventLog,
-       table: "audit_archive_runs",
-       repo: MyApp.Repo,
-       chain_attribute: :chain_organization_id}
-
-  policies do
-    # who may record a retention step, and who may read them
-  end
-end
-```
-
-The archive has the log's columns with the log's types, plus `archived_at`, and no
-write actions. Its trigger refuses every `UPDATE`, and a `DELETE` of a row younger
-than 400 days. The hot table's trigger allows one `DELETE`: a row older than 90
-days with an identical copy already in the archive.
-
-## Verifying
+Run `mix ash.codegen` to generate the migration. Then ask whether the log is still what was written:
 
 ```elixir
 AshEvents.Chain.verify(MyApp.Audit.EventLog, organization_id)
@@ -139,33 +66,79 @@ MyApp.Audit.EventLog |> AshEvents.Chain.verify_all() |> AshEvents.Chain.clean?()
 A finding is `%{sequence:, id:, occurred_at:, problem:}`, where `problem` is
 `:altered`, `:broken_link` or `:unchained`.
 
-## Retention
+## Installation
+
+Not yet on Hex. As a git dependency:
 
 ```elixir
-AshEvents.Chain.Retention.archive(MyApp.Audit.EventLog, actor: system_actor)
-AshEvents.Chain.Retention.purge(MyApp.Audit.EventLog, purge_after_days: 2555, actor: system_actor)
-```
-
-Or define a worker and put it on your Oban cron:
-
-```elixir
-defmodule MyApp.Audit.RetentionWorker do
-  use AshEvents.Chain.RetentionWorker,
-    log: MyApp.Audit.EventLog,
-    otp_app: :my_app,
-    actor: {MyApp.SystemActor, :retention, []}
+def deps do
+  [
+    {:ash_events_chain, github: "lukegalea/ash_events_chain"}
+  ]
 end
 ```
 
-`:hot_days` cannot be under 90 and `:purge_after_days` cannot be under 400. Purge
-never runs unless `:purge_after_days` is set.
+It needs Elixir `~> 1.20`, ash `~> 3.39`, ash_postgres `~> 2.14`, ash_events `~> 0.8` and Postgres 14 or later
+(`CREATE OR REPLACE TRIGGER`); CI tests on Postgres 16. `AshEvents.Chain.RetentionWorker` also needs `oban` in your
+application.
 
-## An existing chain
+## Works with
 
-A host that already has a hash-chained log can adopt the package without
-rehashing: keep the table, statement and function names, and pass the column list
-its rows were hashed over as `digest_columns:`. See
-[Adopting an existing chain](documentation/topics/adopting-an-existing-chain.md).
+<!-- package-card:works-with:start -->
+
+| With | You get | How it arrives | Where they join |
+|---|---|---|---|
+| `ash_events` | The event log that is chained. Appends to one chain take turns, appends to different chains do not. | required dependency | [code](lib/ash_events/chain/extension.ex) |
+| `oban` | A retention worker for your cron. | optional dependency | [code](lib/ash_events/chain/retention_worker.ex) |
+
+<!-- package-card:works-with:end -->
+
+## What it adds
+
+<!-- package-card:surfaces:start -->
+
+| Surface | Kind |
+|---|---|
+| [`AshEvents.Chain.Extension`](lib/ash_events/chain/extension.ex) | extension for the event log |
+| [`AshEvents.Chain.Resources`](lib/ash_events/chain/resources.ex) | macros: chained log, archive, run ledger |
+| [`AshEvents.Chain.verify/2`, `verify_all`](lib/ash_events/chain.ex) | recompute the hashes and report findings |
+| [`AshEvents.Chain.Retention`](lib/ash_events/chain/retention.ex) | archive and purge, with a telemetry event per chain |
+| [`AshEvents.Chain.LockKeyGenerator`](lib/ash_events/chain/lock_key_generator.ex) | one advisory lock per chain |
+
+<!-- package-card:surfaces:end -->
+
+## See it working
+
+<!-- package-card:journeys:start -->
+
+A worked example that CI runs: [`test/ash_events/chain/chain_test.exs`](test/ash_events/chain/chain_test.exs).
+
+<!-- package-card:journeys:end -->
+
+## What it does not do
+
+<!-- package-card:limits:start -->
+
+- The chain is kept inside your database. Someone who can disable triggers and recompute hashes, or cut rows off the end of a chain, can do so without a finding.
+- Purged rows are gone. The verifier continues from the hash the purge recorded.
+- It writes no policies. The verifier reads with raw SQL and no actor, so your code decides who sees a report.
+- Postgres only. The chain and the immutability rules are database triggers.
+- Retention runs only when you call it or schedule the worker, and purge only when you set `:purge_after_days`.
+
+<!-- package-card:limits:end -->
+
+## Guides
+
+- [How the chain works](documentation/topics/how-the-chain-works.md): the triggers, the lock and what the extension adds.
+- [Archive and retention](documentation/topics/archive-and-retention.md): the archive, the run ledger, floors and the
+  Oban worker.
+- [Adopting an existing chain](documentation/topics/adopting-an-existing-chain.md): take over a chain without rehashing.
+- [DSL reference](documentation/dsls/DSL-AshEvents.Chain.Extension.md).
+- [Usage rules](usage-rules.md): rules for coding agents and hosts.
+
+## Development
+
+`mix test` needs a running Postgres. CI is in [`.github/workflows`](.github/workflows).
 
 ## Licence
 

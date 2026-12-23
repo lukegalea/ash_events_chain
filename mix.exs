@@ -10,10 +10,8 @@ defmodule AshEvents.Chain.MixProject do
   @source_url "https://github.com/lukegalea/ash_events_chain"
 
   @description """
-  A tamper-evident hash chain for an AshEvents event log: chain and immutability
-  triggers from one SQL source, a verifier that reads the hot table and its
-  archive as one chain, and a verified hot-to-archive retention move with a run
-  ledger.
+  Show that an AshEvents log in Postgres has not been edited: a hash chain on every event, a verifier, and retention
+  that moves old events to an archive without breaking the chain.
   """
 
   def project do
@@ -80,6 +78,8 @@ defmodule AshEvents.Chain.MixProject do
       source_ref: "v#{@version}",
       extras: [
         {"README.md", title: "Home"},
+        "documentation/topics/how-the-chain-works.md",
+        "documentation/topics/archive-and-retention.md",
         "documentation/topics/adopting-an-existing-chain.md",
         "CHANGELOG.md"
       ],
