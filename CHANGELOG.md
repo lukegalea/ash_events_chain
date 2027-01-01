@@ -8,6 +8,8 @@ SPDX-License-Identifier: MIT
 
 ## Unreleased
 
+- Lock ash 3.43.2 and mint 1.12.2 for this repository's own builds, past their published advisories. The
+  requirements in `mix.exs` are unchanged: a host takes the fixes in its own lock.
 - Require ash 3.39.1 and update ash_sql, db_connection and yaml_elixir, which clears EEF-CVE-2026-126333, EEF-CVE-2026-135701, EEF-CVE-2026-137159, EEF-CVE-2026-140867, EEF-CVE-2026-128360, EEF-CVE-2026-133555 and EEF-CVE-2026-140436.
 
 ### Bug Fixes
