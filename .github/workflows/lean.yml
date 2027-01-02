@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: MIT
 
-# The pull-request checks: the static list (scripts/pre-ci) and the tests on one
-# toolchain with Postgres 16. elixir.yml calls this file on push to main, on tags
+# The pull-request checks: the static list (scripts/pre-ci), the usage rules and the
+# tests on one toolchain with Postgres 16. elixir.yml calls this file on push to main, on tags
 # and weekly, beside the full ash-ci matrix.
 name: Lean CI
 on:
@@ -30,10 +30,28 @@ jobs:
       postgres-image: postgres:16
       pre-ci-script: scripts/pre-ci
 
+  # A module or task the usage rules name must exist, and a change to what lib/
+  # offers its callers comes with a change to usage-rules.md, or a commit
+  # trailer saying why not. A copy of lukegalea/ci-kit usage-rules-check: fix it there.
+  # Its own job: the shared library job checks out without the history.
+  usage-rules:
+    name: Usage rules keep up with the code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # compares with the base branch
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27.3.4"
+          elixir-version: "1.20.4"
+      # AshEvents.EventLog is ash_events' module, which shares this package's namespace.
+      - run: scripts/check-usage-rules --allow AshEvents.EventLog
+
   # The only required check. lib skipped, failed or cancelled turns it red.
   gate:
     if: always()
-    needs: [lib]
+    needs: [lib, usage-rules]
     runs-on: ubuntu-latest
     steps:
       - env:
